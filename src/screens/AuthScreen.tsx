@@ -14,6 +14,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { loginUser, registerUser, type User } from "../db/database";
 
 if (
   Platform.OS === "android" &&
@@ -27,15 +28,19 @@ type AuthMode = "login" | "register";
 const TAB_PADDING = 4;
 const TAB_GAP = 4;
 
-export default function AuthScreen() {
+interface AuthScreenProps {
+  onAuthSuccess: (user: User) => void;
+}
+
+export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
   const [mode, setMode] = useState<AuthMode>("login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [info, setInfo] = useState<string | null>(null);
   const [tabsWidth, setTabsWidth] = useState(0);
 
   const tabAnim = useRef(new Animated.Value(0)).current;
@@ -55,7 +60,6 @@ export default function AuthScreen() {
     if (nextMode === mode) return;
 
     setError(null);
-    setInfo(null);
 
     Animated.spring(tabAnim, {
       toValue: nextMode === "login" ? 0 : 1,
@@ -116,9 +120,9 @@ export default function AuthScreen() {
     });
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (loading) return;
     setError(null);
-    setInfo(null);
 
     const trimmedEmail = email.trim();
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -143,11 +147,19 @@ export default function AuthScreen() {
       return;
     }
 
-    setInfo(
-      isLogin
-        ? "Inicio de sesión pendiente de conectar. El acceso a la app está bloqueado por ahora."
-        : "Registro pendiente de conectar. El acceso a la app está bloqueado por ahora.",
-    );
+    setLoading(true);
+    try {
+      const user = isLogin
+        ? await loginUser(trimmedEmail, password)
+        : await registerUser(name, trimmedEmail, password);
+      onAuthSuccess(user);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No se pudo completar la operación.",
+      );
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -290,17 +302,21 @@ export default function AuthScreen() {
               )}
 
               {error && <Text style={styles.errorText}>{error}</Text>}
-              {info && <Text style={styles.infoText}>{info}</Text>}
 
               <Pressable
                 style={({ pressed }) => [
                   styles.button,
-                  pressed && styles.buttonPressed,
+                  (pressed || loading) && styles.buttonPressed,
                 ]}
                 onPress={handleSubmit}
+                disabled={loading}
               >
                 <Text style={styles.buttonText}>
-                  {isLogin ? "Entrar" : "Crear cuenta"}
+                  {loading
+                    ? "Cargando..."
+                    : isLogin
+                      ? "Entrar"
+                      : "Crear cuenta"}
                 </Text>
               </Pressable>
 
