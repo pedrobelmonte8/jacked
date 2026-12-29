@@ -1,0 +1,5 @@
+node_modules/
+.expo/
+assets/exercises/
+src/data/exercises.json
+src/data/exerciseImages.ts
