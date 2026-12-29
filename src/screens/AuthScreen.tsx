@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   Animated,
   Easing,
+  Image,
   KeyboardAvoidingView,
   LayoutAnimation,
   Platform,
@@ -163,7 +164,14 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <View style={styles.background}>
+      <Image
+        source={require("../../assets/authscreen/authscreen-background.webp")}
+        style={[StyleSheet.absoluteFill, styles.backgroundImage]}
+        resizeMode="cover"
+      />
+      <View style={[StyleSheet.absoluteFill, styles.overlay]} />
+      <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
@@ -336,13 +344,23 @@ export default function AuthScreen({ onAuthSuccess }: AuthScreenProps) {
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  background: {
+    flex: 1,
+  },
+  backgroundImage: {
+    width: "100%",
+    height: "100%",
+  },
+  overlay: {
+    backgroundColor: "rgba(0, 0, 0, 0.45)",
+  },
   safeArea: {
     flex: 1,
-    backgroundColor: "#f5f5f5",
   },
   flex: {
     flex: 1,
@@ -363,11 +381,11 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: "800",
     letterSpacing: 3,
-    color: "#111827",
+    color: "#ffffff",
   },
   subtitle: {
     fontSize: 15,
-    color: "#6b7280",
+    color: "#e5e7eb",
     textAlign: "center",
     maxWidth: 280,
   },
