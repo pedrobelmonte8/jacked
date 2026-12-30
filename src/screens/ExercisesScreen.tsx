@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Image,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -10,25 +9,17 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { exerciseImages } from "../data/exerciseImages";
+import AddExerciseModal, {
+  type ExerciseItem,
+  getExerciseImage,
+} from "../components/AddExerciseModal";
 import exercisesData from "../data/exercises.json";
-import { getUserFavoriteExerciseIds, type User } from "../db/database";
-
-interface ExerciseItem {
-  id: string;
-  name_en: string;
-  name_es?: string;
-  category?: string;
-  difficulty?: string;
-  body_part?: string;
-  images?: {
-    flat?: {
-      main?: string;
-      start?: string;
-      peak?: string;
-    };
-  };
-}
+import {
+  addUserFavoriteExercise,
+  getUserFavoriteExerciseIds,
+  removeUserFavoriteExercise,
+  type User,
+} from "../db/database";
 
 interface ExercisesScreenProps {
   user: User;
@@ -36,16 +27,6 @@ interface ExercisesScreenProps {
 }
 
 const ALL_EXERCISES = (exercisesData as { exercises: ExerciseItem[] }).exercises;
-
-function getExerciseImage(item: ExerciseItem) {
-  const relPath =
-    item.images?.flat?.main ??
-    item.images?.flat?.start ??
-    item.images?.flat?.peak;
-  if (!relPath) return undefined;
-  const filename = relPath.split("/").pop();
-  return filename ? exerciseImages[filename] : undefined;
-}
 
 export default function ExercisesScreen({ user, onLogout }: ExercisesScreenProps) {
   const [query, setQuery] = useState("");
@@ -66,10 +47,30 @@ export default function ExercisesScreen({ user, onLogout }: ExercisesScreenProps
     };
   }, [user.id]);
 
+  const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
+
   const favoriteExercises = useMemo(() => {
-    const favoriteSet = new Set(favoriteIds);
     return ALL_EXERCISES.filter((ex) => favoriteSet.has(ex.id));
-  }, [favoriteIds]);
+  }, [favoriteSet]);
+
+  const handleToggleFavorite = useCallback(
+    (exerciseId: string) => {
+      const isAlreadyFavorite = favoriteSet.has(exerciseId);
+      setFavoriteIds((prev) =>
+        isAlreadyFavorite
+          ? prev.filter((id) => id !== exerciseId)
+          : [exerciseId, ...prev],
+      );
+
+      const op = isAlreadyFavorite
+        ? removeUserFavoriteExercise(user.id, exerciseId)
+        : addUserFavoriteExercise(user.id, exerciseId);
+      op.catch(() => {
+        getUserFavoriteExerciseIds(user.id).then(setFavoriteIds).catch(() => {});
+      });
+    },
+    [favoriteSet, user.id],
+  );
 
   const filteredExercises = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -165,27 +166,13 @@ export default function ExercisesScreen({ user, onLogout }: ExercisesScreenProps
       />
 
       {isAddModalOpen && (
-        <Modal
+        <AddExerciseModal
           visible={isAddModalOpen}
-          animationType="slide"
-          transparent
-          onRequestClose={() => setIsAddModalOpen(false)}
-        >
-          <View style={styles.modalBackdrop}>
-            <View style={styles.modalCard}>
-              <Text style={styles.modalTitle}>Añadir ejercicios</Text>
-              <Pressable
-                style={({ pressed }) => [
-                  styles.logoutButton,
-                  pressed && styles.logoutPressed,
-                ]}
-                onPress={() => setIsAddModalOpen(false)}
-              >
-                <Text style={styles.logoutText}>Cerrar</Text>
-              </Pressable>
-            </View>
-          </View>
-        </Modal>
+          exercises={ALL_EXERCISES}
+          favoriteSet={favoriteSet}
+          onToggleFavorite={handleToggleFavorite}
+          onClose={() => setIsAddModalOpen(false)}
+        />
       )}
     </SafeAreaView>
   );
@@ -304,23 +291,5 @@ const styles = StyleSheet.create({
     color: "#6b7280",
     marginTop: 32,
     fontSize: 15,
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.4)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  modalCard: {
-    backgroundColor: "#ffffff",
-    borderRadius: 14,
-    padding: 20,
-    gap: 16,
-    alignItems: "flex-start",
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#111827",
   },
 });
