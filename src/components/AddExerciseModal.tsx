@@ -47,6 +47,7 @@ interface AddExerciseModalProps {
   favoriteSet: Set<string>;
   onToggleFavorite: (exerciseId: string) => void;
   onClose: () => void;
+  title?: string;
 }
 
 const PAGE_SIZE = 20;
@@ -154,6 +155,7 @@ export default function AddExerciseModal({
   favoriteSet,
   onToggleFavorite,
   onClose,
+  title = "Añadir ejercicios",
 }: AddExerciseModalProps) {
   const [query, setQuery] = useState("");
   const [selectedMuscle, setSelectedMuscle] = useState<MuscleCategory | null>(
@@ -204,7 +206,7 @@ export default function AddExerciseModal({
     >
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.header}>
-          <Text style={styles.title}>Añadir ejercicios</Text>
+          <Text style={styles.title}>{title}</Text>
           <Pressable
             style={({ pressed }) => [
               styles.closeButton,

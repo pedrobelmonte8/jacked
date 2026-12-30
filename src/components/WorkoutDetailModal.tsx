@@ -24,7 +24,10 @@ import {
   type Workout,
   type WorkoutExerciseWithSets,
 } from "../db/database";
-import { type ExerciseItem, getExerciseImage } from "./AddExerciseModal";
+import AddExerciseModal, {
+  type ExerciseItem,
+  getExerciseImage,
+} from "./AddExerciseModal";
 
 const ALL_EXERCISES = (exercisesData as { exercises: ExerciseItem[] }).exercises;
 const EXERCISE_MAP = new Map(ALL_EXERCISES.map((ex) => [ex.id, ex]));
@@ -56,6 +59,7 @@ export default function WorkoutDetailModal({
   const [items, setItems] = useState<WorkoutExerciseWithSets[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
   const [showFavoritesPicker, setShowFavoritesPicker] = useState(false);
+  const [showAllExercisesModal, setShowAllExercisesModal] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, ExerciseDraft>>({});
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleInput, setTitleInput] = useState(
@@ -90,6 +94,11 @@ export default function WorkoutDetailModal({
     const favSet = new Set(favoriteIds);
     return ALL_EXERCISES.filter((ex) => favSet.has(ex.id));
   }, [favoriteIds]);
+
+  const sessionExerciseSet = useMemo(
+    () => new Set(items.map((item) => item.exercise_id)),
+    [items],
+  );
 
   const getDraft = (workoutExerciseId: string, exercise?: ExerciseItem): ExerciseDraft => {
     if (drafts[workoutExerciseId]) return drafts[workoutExerciseId];
@@ -137,6 +146,15 @@ export default function WorkoutDetailModal({
     await removeExerciseFromWorkout(workoutExerciseId).catch(() => {
       getWorkoutExercisesWithSets(workout.id).then(setItems).catch(() => {});
     });
+  };
+
+  const handleToggleExerciseFromCatalog = async (exerciseId: string) => {
+    const existing = items.find((item) => item.exercise_id === exerciseId);
+    if (existing) {
+      await handleRemoveExercise(existing.id);
+    } else {
+      await handleAddExercise(exerciseId);
+    }
   };
 
   const handleAddSet = async (
@@ -235,14 +253,21 @@ export default function WorkoutDetailModal({
 
         <View style={styles.toolbar}>
           <Pressable
-            style={styles.addExerciseBtn}
+            style={[styles.addExerciseBtn, styles.toolbarBtn]}
             onPress={() => setShowFavoritesPicker((prev) => !prev)}
           >
             <Text style={styles.addExerciseText}>
-              {showFavoritesPicker
-                ? "Ocultar favoritos"
-                : "+ Añadir ejercicio favorito"}
+              {showFavoritesPicker ? "Ocultar favoritos" : "+ Favoritos"}
             </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.otherExerciseBtn, styles.toolbarBtn]}
+            onPress={() => {
+              setShowFavoritesPicker(false);
+              setShowAllExercisesModal(true);
+            }}
+          >
+            <Text style={styles.otherExerciseText}>+ Otros ejercicios</Text>
           </Pressable>
         </View>
 
@@ -416,6 +441,17 @@ export default function WorkoutDetailModal({
             );
           }}
         />
+
+        {showAllExercisesModal && (
+          <AddExerciseModal
+            visible={showAllExercisesModal}
+            exercises={ALL_EXERCISES}
+            favoriteSet={sessionExerciseSet}
+            onToggleFavorite={handleToggleExerciseFromCatalog}
+            onClose={() => setShowAllExercisesModal(false)}
+            title="Añadir otro ejercicio"
+          />
+        )}
       </SafeAreaView>
     </Modal>
   );
@@ -487,8 +523,13 @@ const styles = StyleSheet.create({
     color: "#111827",
   },
   toolbar: {
+    flexDirection: "row",
     paddingHorizontal: 20,
     paddingVertical: 8,
+    gap: 10,
+  },
+  toolbarBtn: {
+    flex: 1,
   },
   addExerciseBtn: {
     backgroundColor: "#111827",
@@ -498,7 +539,18 @@ const styles = StyleSheet.create({
   },
   addExerciseText: {
     color: "#ffffff",
-    fontSize: 15,
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  otherExerciseBtn: {
+    backgroundColor: "#e5e7eb",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  otherExerciseText: {
+    color: "#111827",
+    fontSize: 14,
     fontWeight: "700",
   },
   pickerBox: {
