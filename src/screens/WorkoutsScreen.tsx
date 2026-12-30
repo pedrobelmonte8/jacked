@@ -20,7 +20,9 @@ import {
   deleteWorkout,
   getWorkoutsWithExercisesByUser,
   updateWorkoutName,
+  updateWorkoutStatus,
   type User,
+  type WorkoutStatus,
   type WorkoutWithExercises,
 } from "../db/database";
 
@@ -91,6 +93,7 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [notes, setNotes] = useState("");
+  const [createStatus, setCreateStatus] = useState<WorkoutStatus>("completed");
   const [saving, setSaving] = useState(false);
   const [editingWorkout, setEditingWorkout] =
     useState<WorkoutWithExercises | null>(null);
@@ -112,23 +115,37 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
     loadWorkouts();
   }, [loadWorkouts]);
 
+  const todayDate = getTodayDateString();
+  const isFutureDate = selectedDate > todayDate;
+  const isTodayOrFuture = selectedDate >= todayDate;
+
   const markedDates = useMemo(() => {
+    const dayFlags = new Map<string, { completed: boolean; planned: boolean }>();
+
+    for (const w of workouts) {
+      const current = dayFlags.get(w.date) ?? {
+        completed: false,
+        planned: false,
+      };
+      if (w.status === "planned") current.planned = true;
+      else current.completed = true;
+      dayFlags.set(w.date, current);
+    }
+
     const marks: Record<
       string,
       {
-        marked?: boolean;
-        dotColor?: string;
+        dots?: { key: string; color: string }[];
         selected?: boolean;
         selectedColor?: string;
       }
     > = {};
 
-    for (const w of workouts) {
-      marks[w.date] = {
-        ...marks[w.date],
-        marked: true,
-        dotColor: "#111827",
-      };
+    for (const [date, flags] of dayFlags.entries()) {
+      const dots: { key: string; color: string }[] = [];
+      if (flags.completed) dots.push({ key: "completed", color: "#111827" });
+      if (flags.planned) dots.push({ key: "planned", color: "#2563eb" });
+      marks[date] = { dots };
     }
 
     marks[selectedDate] = {
@@ -148,6 +165,7 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
   const handleOpenCreate = () => {
     setName("");
     setNotes("");
+    setCreateStatus(isFutureDate ? "planned" : "completed");
     setIsCreateModalOpen(true);
   };
 
@@ -155,7 +173,18 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
     if (saving) return;
     setSaving(true);
     try {
-      const created = await createWorkout(user.id, selectedDate, name, notes);
+      const statusToSave: WorkoutStatus = isFutureDate
+        ? "planned"
+        : isTodayOrFuture
+          ? createStatus
+          : "completed";
+      const created = await createWorkout(
+        user.id,
+        selectedDate,
+        name,
+        notes,
+        statusToSave,
+      );
       setWorkouts((prev) => [{ ...created, exercise_ids: [] }, ...prev]);
       setIsCreateModalOpen(false);
     } catch {
@@ -163,6 +192,17 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleMarkCompleted = async (workoutId: string) => {
+    setWorkouts((prev) =>
+      prev.map((w) =>
+        w.id === workoutId ? { ...w, status: "completed" } : w,
+      ),
+    );
+    await updateWorkoutStatus(workoutId, "completed").catch(() => {
+      loadWorkouts();
+    });
   };
 
   const handleDeleteWorkout = (workoutId: string) => {
@@ -227,6 +267,7 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
       <Calendar
         current={selectedDate}
         firstDay={1}
+        markingType="multi-dot"
         markedDates={markedDates}
         onDayPress={(day: DateData) => setSelectedDate(day.dateString)}
         theme={{
@@ -245,11 +286,14 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
         <Pressable
           style={({ pressed }) => [
             styles.addButton,
+            isFutureDate && styles.planButton,
             pressed && styles.pressed,
           ]}
           onPress={handleOpenCreate}
         >
-          <Text style={styles.addButtonText}>+ Nueva sesión</Text>
+          <Text style={styles.addButtonText}>
+            {isFutureDate ? "+ Planificar sesión" : "+ Nueva sesión"}
+          </Text>
         </Pressable>
       </View>
 
@@ -268,16 +312,38 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
             onPress={() => setActiveWorkoutId(item.id)}
           >
             <View style={styles.cardHeader}>
-              <Text style={styles.cardTitle}>
-                {item.name || DEFAULT_WORKOUT_NAME}
-              </Text>
+              <View style={styles.cardTitleWrap}>
+                <Text style={styles.cardTitle}>
+                  {item.name || DEFAULT_WORKOUT_NAME}
+                </Text>
+                {item.status === "planned" && (
+                  <Text style={styles.plannedBadge}>Planificada</Text>
+                )}
+              </View>
               <View style={styles.cardActions}>
+                {item.status === "planned" && (
+                  <Pressable
+                    style={({ pressed }) => [
+                      styles.completeButton,
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={(e) => {
+                      e.stopPropagation();
+                      handleMarkCompleted(item.id);
+                    }}
+                  >
+                    <Text style={styles.completeText}>Completar</Text>
+                  </Pressable>
+                )}
                 <Pressable
                   style={({ pressed }) => [
                     styles.renameButton,
                     pressed && styles.pressed,
                   ]}
-                  onPress={() => handleOpenEditName(item)}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleOpenEditName(item);
+                  }}
                 >
                   <Text style={styles.renameText}>Nombre</Text>
                 </Pressable>
@@ -286,7 +352,10 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
                     styles.deleteButton,
                     pressed && styles.pressed,
                   ]}
-                  onPress={() => handleDeleteWorkout(item.id)}
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    handleDeleteWorkout(item.id);
+                  }}
                 >
                   <Text style={styles.deleteText}>Eliminar</Text>
                 </Pressable>
@@ -327,8 +396,49 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
           <View style={styles.modalBackdrop}>
             <View style={styles.modalCard}>
               <Text style={styles.modalTitle}>
-                Nueva sesión ({selectedDate})
+                {isFutureDate
+                  ? `Planificar sesión (${selectedDate})`
+                  : `Nueva sesión (${selectedDate})`}
               </Text>
+
+              {selectedDate === todayDate && (
+                <View style={styles.statusRow}>
+                  <Pressable
+                    style={[
+                      styles.statusChip,
+                      createStatus === "completed" && styles.statusChipActive,
+                    ]}
+                    onPress={() => setCreateStatus("completed")}
+                  >
+                    <Text
+                      style={[
+                        styles.statusChipText,
+                        createStatus === "completed" &&
+                          styles.statusChipTextActive,
+                      ]}
+                    >
+                      Realizada
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    style={[
+                      styles.statusChip,
+                      createStatus === "planned" && styles.statusChipPlanned,
+                    ]}
+                    onPress={() => setCreateStatus("planned")}
+                  >
+                    <Text
+                      style={[
+                        styles.statusChipText,
+                        createStatus === "planned" &&
+                          styles.statusChipTextActive,
+                      ]}
+                    >
+                      Planificada
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
 
               <TextInput
                 style={styles.input}
@@ -501,6 +611,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 9,
   },
+  planButton: {
+    backgroundColor: "#2563eb",
+  },
   addButtonText: {
     color: "#ffffff",
     fontSize: 14,
@@ -530,11 +643,37 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
-  cardTitle: {
+  cardTitleWrap: {
     flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  cardTitle: {
     fontSize: 16,
     fontWeight: "700",
     color: "#111827",
+  },
+  plannedBadge: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#1d4ed8",
+    backgroundColor: "#dbeafe",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 999,
+  },
+  completeButton: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "#dcfce7",
+  },
+  completeText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: "#166534",
   },
   cardNotes: {
     fontSize: 13,
@@ -597,6 +736,30 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "700",
     color: "#111827",
+  },
+  statusRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  statusChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 999,
+    backgroundColor: "#e5e7eb",
+  },
+  statusChipActive: {
+    backgroundColor: "#111827",
+  },
+  statusChipPlanned: {
+    backgroundColor: "#2563eb",
+  },
+  statusChipText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#374151",
+  },
+  statusChipTextActive: {
+    color: "#ffffff",
   },
   input: {
     backgroundColor: "#f9fafb",

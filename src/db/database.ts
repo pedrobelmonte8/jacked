@@ -7,12 +7,15 @@ export interface User {
   email: string;
 }
 
+export type WorkoutStatus = "completed" | "planned";
+
 export interface Workout {
   id: string;
   user_id: number;
   date: string;
   name: string | null;
   notes: string | null;
+  status: WorkoutStatus;
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
@@ -87,6 +90,7 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
           date TEXT NOT NULL,
           name TEXT,
           notes TEXT,
+          status TEXT NOT NULL DEFAULT 'completed',
           created_at TEXT NOT NULL,
           updated_at TEXT NOT NULL,
           deleted_at TEXT,
@@ -121,6 +125,14 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
         );
         CREATE INDEX IF NOT EXISTS idx_workout_sets_exercise ON workout_sets(workout_exercise_id);
       `);
+      const workoutCols = await db.getAllAsync<{ name: string }>(
+        "PRAGMA table_info(workouts)",
+      );
+      if (!workoutCols.some((c) => c.name === "status")) {
+        await db.execAsync(
+          "ALTER TABLE workouts ADD COLUMN status TEXT NOT NULL DEFAULT 'completed';",
+        );
+      }
       return db;
     })();
   }
@@ -257,7 +269,7 @@ export async function removeUserFavoriteExercise(
 export async function getWorkoutsByUser(userId: number): Promise<Workout[]> {
   const db = await getDb();
   return db.getAllAsync<Workout>(
-    `SELECT id, user_id, date, name, notes, created_at, updated_at, deleted_at
+    `SELECT id, user_id, date, name, notes, status, created_at, updated_at, deleted_at
      FROM workouts
      WHERE user_id = ? AND deleted_at IS NULL
      ORDER BY date DESC, created_at DESC`,
@@ -301,6 +313,7 @@ export async function createWorkout(
   date: string,
   name?: string,
   notes?: string,
+  status: WorkoutStatus = "completed",
 ): Promise<Workout> {
   const db = await getDb();
   const id = Crypto.randomUUID();
@@ -309,13 +322,14 @@ export async function createWorkout(
   const cleanNotes = notes?.trim() ? notes.trim() : null;
 
   await db.runAsync(
-    `INSERT INTO workouts (id, user_id, date, name, notes, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO workouts (id, user_id, date, name, notes, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
     id,
     userId,
     date,
     cleanName,
     cleanNotes,
+    status,
     now,
     now,
   );
@@ -326,10 +340,27 @@ export async function createWorkout(
     date,
     name: cleanName,
     notes: cleanNotes,
+    status,
     created_at: now,
     updated_at: now,
     deleted_at: null,
   };
+}
+
+export async function updateWorkoutStatus(
+  workoutId: string,
+  status: WorkoutStatus,
+): Promise<void> {
+  const db = await getDb();
+  const now = new Date().toISOString();
+  await db.runAsync(
+    `UPDATE workouts
+     SET status = ?, updated_at = ?
+     WHERE id = ?`,
+    status,
+    now,
+    workoutId,
+  );
 }
 
 export async function updateWorkoutName(
