@@ -99,6 +99,7 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
     useState<WorkoutWithExercises | null>(null);
   const [editingName, setEditingName] = useState("");
   const [activeWorkoutId, setActiveWorkoutId] = useState<string | null>(null);
+  const [showNotifications, setShowNotifications] = useState(false);
 
   const loadWorkouts = useCallback(() => {
     return getWorkoutsWithExercisesByUser(user.id)
@@ -118,6 +119,14 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
   const todayDate = getTodayDateString();
   const isFutureDate = selectedDate > todayDate;
   const isTodayOrFuture = selectedDate >= todayDate;
+
+  const overduePlanned = useMemo(
+    () =>
+      workouts.filter(
+        (w) => w.status === "planned" && w.date < todayDate,
+      ),
+    [workouts, todayDate],
+  );
 
   const markedDates = useMemo(() => {
     const dayFlags = new Map<string, { completed: boolean; planned: boolean }>();
@@ -205,6 +214,13 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
     });
   };
 
+  const handleDismissPlanned = async (workoutId: string) => {
+    setWorkouts((prev) => prev.filter((w) => w.id !== workoutId));
+    await deleteWorkout(workoutId).catch(() => {
+      loadWorkouts();
+    });
+  };
+
   const handleDeleteWorkout = (workoutId: string) => {
     Alert.alert("Eliminar entrenamiento", "¿Seguro que quieres eliminarlo?", [
       { text: "Cancelar", style: "cancel" },
@@ -253,16 +269,73 @@ export default function WorkoutsScreen({ user, onLogout }: WorkoutsScreenProps) 
           <Text style={styles.title}>Sesiones</Text>
           <Text style={styles.subtitle}>Hola, {user.name}</Text>
         </View>
-        <Pressable
-          style={({ pressed }) => [
-            styles.logoutButton,
-            pressed && styles.pressed,
-          ]}
-          onPress={onLogout}
-        >
-          <Text style={styles.logoutText}>Cerrar sesión</Text>
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.bellButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={() => setShowNotifications((prev) => !prev)}
+          >
+            <Text style={styles.bellIcon}>🔔</Text>
+            {overduePlanned.length > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{overduePlanned.length}</Text>
+              </View>
+            )}
+          </Pressable>
+          <Pressable
+            style={({ pressed }) => [
+              styles.logoutButton,
+              pressed && styles.pressed,
+            ]}
+            onPress={onLogout}
+          >
+            <Text style={styles.logoutText}>Cerrar sesión</Text>
+          </Pressable>
+        </View>
       </View>
+
+      {showNotifications && (
+        <View style={styles.notificationsBox}>
+          <View style={styles.notificationsHeader}>
+            <Text style={styles.notificationsTitle}>Notificaciones</Text>
+            <Pressable onPress={() => setShowNotifications(false)}>
+              <Text style={styles.notificationsClose}>Cerrar</Text>
+            </Pressable>
+          </View>
+          {overduePlanned.length === 0 ? (
+            <Text style={styles.notificationsEmpty}>
+              No tienes notificaciones pendientes.
+            </Text>
+          ) : (
+            <View style={styles.notificationsList}>
+              {overduePlanned.map((w) => (
+                <View key={w.id} style={styles.notificationItem}>
+                  <Text style={styles.notificationText}>
+                    La sesión "{w.name || DEFAULT_WORKOUT_NAME}" del {w.date}{" "}
+                    ya pasó. ¿La realizaste?
+                  </Text>
+                  <View style={styles.notificationActions}>
+                    <Pressable
+                      style={[styles.notifBtn, styles.notifBtnYes]}
+                      onPress={() => handleMarkCompleted(w.id)}
+                    >
+                      <Text style={styles.notifBtnYesText}>Sí, realizada</Text>
+                    </Pressable>
+                    <Pressable
+                      style={[styles.notifBtn, styles.notifBtnNo]}
+                      onPress={() => handleDismissPlanned(w.id)}
+                    >
+                      <Text style={styles.notifBtnNoText}>No, eliminar</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+        </View>
+      )}
 
       <Calendar
         current={selectedDate}
@@ -576,6 +649,107 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
     backgroundColor: "#e5e7eb",
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  bellButton: {
+    position: "relative",
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: "#e5e7eb",
+  },
+  bellIcon: {
+    fontSize: 16,
+  },
+  badge: {
+    position: "absolute",
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: "#dc2626",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  badgeText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  notificationsBox: {
+    marginHorizontal: 20,
+    marginBottom: 8,
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: "#e5e7eb",
+    gap: 10,
+    elevation: 2,
+  },
+  notificationsHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  notificationsTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#111827",
+  },
+  notificationsClose: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#6b7280",
+  },
+  notificationsEmpty: {
+    fontSize: 13,
+    color: "#6b7280",
+  },
+  notificationsList: {
+    gap: 10,
+  },
+  notificationItem: {
+    backgroundColor: "#f9fafb",
+    borderRadius: 10,
+    padding: 10,
+    gap: 8,
+  },
+  notificationText: {
+    fontSize: 13,
+    color: "#111827",
+    lineHeight: 18,
+  },
+  notificationActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  notifBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  notifBtnYes: {
+    backgroundColor: "#dcfce7",
+  },
+  notifBtnYesText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#166534",
+  },
+  notifBtnNo: {
+    backgroundColor: "#fee2e2",
+  },
+  notifBtnNoText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#b91c1c",
   },
   logoutText: {
     fontSize: 13,
