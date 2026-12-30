@@ -31,6 +31,13 @@ async function getDb(): Promise<SQLite.SQLiteDatabase> {
           user_id INTEGER NOT NULL,
           FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
         );
+        CREATE TABLE IF NOT EXISTS user_favorite_exercises (
+          user_id INTEGER NOT NULL,
+          exercise_id TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (user_id, exercise_id),
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
       `);
       return db;
     })();
@@ -124,4 +131,43 @@ export async function getCurrentUser(): Promise<User | null> {
 export async function logoutUser(): Promise<void> {
   const db = await getDb();
   await db.runAsync("DELETE FROM session WHERE id = 1");
+}
+
+export async function getUserFavoriteExerciseIds(userId: number): Promise<string[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ exercise_id: string }>(
+    `SELECT exercise_id
+     FROM user_favorite_exercises
+     WHERE user_id = ?
+     ORDER BY created_at DESC`,
+    userId,
+  );
+  return rows.map((row) => row.exercise_id);
+}
+
+export async function addUserFavoriteExercise(
+  userId: number,
+  exerciseId: string,
+): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT OR IGNORE INTO user_favorite_exercises (user_id, exercise_id, created_at)
+     VALUES (?, ?, ?)`,
+    userId,
+    exerciseId,
+    new Date().toISOString(),
+  );
+}
+
+export async function removeUserFavoriteExercise(
+  userId: number,
+  exerciseId: string,
+): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `DELETE FROM user_favorite_exercises
+     WHERE user_id = ? AND exercise_id = ?`,
+    userId,
+    exerciseId,
+  );
 }

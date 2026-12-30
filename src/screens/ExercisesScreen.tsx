@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   FlatList,
   Image,
+  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -11,7 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { exerciseImages } from "../data/exerciseImages";
 import exercisesData from "../data/exercises.json";
-import type { User } from "../db/database";
+import { getUserFavoriteExerciseIds, type User } from "../db/database";
 
 interface ExerciseItem {
   id: string;
@@ -48,17 +49,38 @@ function getExerciseImage(item: ExerciseItem) {
 
 export default function ExercisesScreen({ user, onLogout }: ExercisesScreenProps) {
   const [query, setQuery] = useState("");
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    getUserFavoriteExerciseIds(user.id)
+      .then((ids) => {
+        if (active) setFavoriteIds(ids);
+      })
+      .catch(() => {
+        if (active) setFavoriteIds([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [user.id]);
+
+  const favoriteExercises = useMemo(() => {
+    const favoriteSet = new Set(favoriteIds);
+    return ALL_EXERCISES.filter((ex) => favoriteSet.has(ex.id));
+  }, [favoriteIds]);
 
   const filteredExercises = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return ALL_EXERCISES;
-    return ALL_EXERCISES.filter((ex) => {
+    if (!q) return favoriteExercises;
+    return favoriteExercises.filter((ex) => {
       const nameEs = ex.name_es?.toLowerCase() ?? "";
       const nameEn = ex.name_en.toLowerCase();
       const bodyPart = ex.body_part?.toLowerCase() ?? "";
       return nameEs.includes(q) || nameEn.includes(q) || bodyPart.includes(q);
     });
-  }, [query]);
+  }, [favoriteExercises, query]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -81,13 +103,22 @@ export default function ExercisesScreen({ user, onLogout }: ExercisesScreenProps
       <View style={styles.searchContainer}>
         <TextInput
           style={styles.searchInput}
-          placeholder="Buscar ejercicio o grupo muscular..."
+          placeholder="Buscar en tus ejercicios..."
           placeholderTextColor="#9ca3af"
           value={query}
           onChangeText={setQuery}
           autoCapitalize="none"
           autoCorrect={false}
         />
+        <Pressable
+          style={({ pressed }) => [
+            styles.addButton,
+            pressed && styles.logoutPressed,
+          ]}
+          onPress={() => setIsAddModalOpen(true)}
+        >
+          <Text style={styles.addButtonText}>+ Añadir ejercicios</Text>
+        </Pressable>
       </View>
 
       <FlatList
@@ -98,7 +129,11 @@ export default function ExercisesScreen({ user, onLogout }: ExercisesScreenProps
         maxToRenderPerBatch={12}
         windowSize={7}
         ListEmptyComponent={
-          <Text style={styles.emptyText}>No se encontraron ejercicios.</Text>
+          <Text style={styles.emptyText}>
+            {favoriteExercises.length === 0
+              ? "Aún no tienes ejercicios favoritos."
+              : "No se encontraron ejercicios."}
+          </Text>
         }
         renderItem={({ item }) => {
           const imageSource = getExerciseImage(item);
@@ -128,6 +163,30 @@ export default function ExercisesScreen({ user, onLogout }: ExercisesScreenProps
           );
         }}
       />
+
+      {isAddModalOpen && (
+        <Modal
+          visible={isAddModalOpen}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setIsAddModalOpen(false)}
+        >
+          <View style={styles.modalBackdrop}>
+            <View style={styles.modalCard}>
+              <Text style={styles.modalTitle}>Añadir ejercicios</Text>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.logoutButton,
+                  pressed && styles.logoutPressed,
+                ]}
+                onPress={() => setIsAddModalOpen(false)}
+              >
+                <Text style={styles.logoutText}>Cerrar</Text>
+              </Pressable>
+            </View>
+          </View>
+        </Modal>
+      )}
     </SafeAreaView>
   );
 }
@@ -172,6 +231,18 @@ const styles = StyleSheet.create({
   searchContainer: {
     paddingHorizontal: 20,
     paddingVertical: 8,
+    gap: 10,
+  },
+  addButton: {
+    backgroundColor: "#111827",
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: "center",
+  },
+  addButtonText: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "700",
   },
   searchInput: {
     backgroundColor: "#ffffff",
@@ -233,5 +304,23 @@ const styles = StyleSheet.create({
     color: "#6b7280",
     marginTop: 32,
     fontSize: 15,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalCard: {
+    backgroundColor: "#ffffff",
+    borderRadius: 14,
+    padding: 20,
+    gap: 16,
+    alignItems: "flex-start",
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#111827",
   },
 });
