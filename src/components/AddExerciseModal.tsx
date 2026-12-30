@@ -50,82 +50,102 @@ interface AddExerciseModalProps {
 }
 
 const PAGE_SIZE = 20;
-const BODYWEIGHT_KEY = "__bodyweight__";
 
-const EQUIPMENT_LABELS_ES: Record<string, string> = {
-  ab_crunch_machine: "Máquina de abdominales",
-  ab_wheel: "Rueda abdominal",
-  air_bike: "Bici de aire",
-  assisted_pullup_machine: "Máquina de dominadas asistidas",
-  back_extension_machine: "Máquina de extensión lumbar",
-  barbell: "Barra",
-  battle_rope: "Cuerda de batalla",
-  bicep_curl_machine: "Máquina de curl de bíceps",
-  bicycle: "Bicicleta",
-  bosu_ball: "Bosu",
-  cable: "Polea",
-  chest_fly_machine: "Máquina de aperturas",
-  chest_press_machine: "Máquina de press de pecho",
-  climbing_rope: "Cuerda de trepa",
-  dip_machine: "Máquina de fondos",
-  dip_station: "Estación de fondos",
-  donkey_calf_raise_machine: "Máquina de gemelos tipo burro",
-  dumbbell: "Mancuernas",
-  elliptical: "Elíptica",
-  ez_bar: "Barra Z",
-  flat_bench: "Banco plano",
-  glute_ham_developer: "Banco GHD",
-  hack_squat: "Sentadilla hack",
-  hip_abduction_machine: "Máquina de abducción de cadera",
-  hip_adduction_machine: "Máquina de aducción de cadera",
-  hip_thrust_machine: "Máquina de hip thrust",
-  jump_rope: "Comba",
-  kettlebell: "Pesa rusa",
-  lat_pulldown_machine: "Máquina de jalón al pecho",
-  leg_curl: "Máquina de curl femoral",
-  leg_extension: "Máquina de extensión de cuádriceps",
-  leg_press: "Prensa de piernas",
-  loop_band: "Banda elástica cerrada",
-  medicine_ball: "Balón medicinal",
-  pec_deck: "Pec deck",
-  plate_loaded_dip_machine: "Máquina de fondos con discos",
-  plate_loaded_lateral_raise_machine: "Máquina de elevaciones laterales",
-  plates: "Discos",
-  plyo_box: "Cajón pliométrico",
-  preacher_curl_machine: "Máquina de curl predicador",
-  pull_up_bar: "Barra de dominadas",
-  resistance_band: "Banda de resistencia",
-  reverse_fly_machine: "Máquina de pájaros",
-  rings: "Anillas",
-  rower: "Máquina de remo",
-  sandbag: "Saco de arena",
-  seated_calf_raise_machine: "Máquina de gemelos sentado",
-  seated_row_machine: "Máquina de remo sentado",
-  shoulder_press_machine: "Máquina de press de hombros",
-  shrug_machine: "Máquina de encogimientos",
-  ski_erg: "SkiErg",
-  slam_ball: "Slam ball",
-  sled: "Trineo",
-  smith_machine: "Máquina Smith",
-  stability_ball: "Fitball",
-  stair_climber: "Escaladora",
-  standing_calf_raise_machine: "Máquina de gemelos de pie",
-  stationary_bike: "Bicicleta estática",
-  suspension_trainer: "TRX / Entrenador en suspensión",
-  trap_bar: "Barra hexagonal",
-  treadmill: "Cinta de correr",
-  tricep_extension_machine: "Máquina de extensión de tríceps",
-  wall_ball: "Wall ball",
-  wrist_roller: "Rodillo de muñeca",
-};
+type MuscleCategory =
+  | "back"
+  | "chest"
+  | "core"
+  | "full_body"
+  | "arms"
+  | "shoulders"
+  | "legs";
 
-function formatEquipmentLabel(equipment: string): string {
-  return EQUIPMENT_LABELS_ES[equipment] ?? equipment.replace(/_/g, " ");
+const MUSCLE_CATEGORIES: { key: MuscleCategory; label: string }[] = [
+  { key: "back", label: "Espalda" },
+  { key: "chest", label: "Pecho" },
+  { key: "core", label: "Core" },
+  { key: "full_body", label: "Full body" },
+  { key: "arms", label: "Brazo" },
+  { key: "shoulders", label: "Hombro" },
+  { key: "legs", label: "Pierna" },
+];
+
+function getMuscleCategory(item: ExerciseItem): MuscleCategory | null {
+  switch (item.body_part) {
+    case "back":
+      return "back";
+    case "chest":
+      return "chest";
+    case "core":
+      return "core";
+    case "full_body":
+      return "full_body";
+    case "upper_arms":
+    case "lower_arms":
+      return "arms";
+    case "shoulders":
+      return "shoulders";
+    case "upper_legs":
+    case "lower_legs":
+      return "legs";
+    default:
+      return null;
+  }
 }
+
+type EquipmentCategory =
+  | "bodyweight"
+  | "dumbbell"
+  | "barbell"
+  | "machines"
+  | "cable"
+  | "other";
+
+const EQUIPMENT_CATEGORIES: { key: EquipmentCategory; label: string }[] = [
+  { key: "bodyweight", label: "Peso corporal" },
+  { key: "dumbbell", label: "Mancuernas" },
+  { key: "barbell", label: "Barra" },
+  { key: "machines", label: "Máquinas" },
+  { key: "cable", label: "Poleas" },
+  { key: "other", label: "Otros" },
+];
+
+const BARBELL_EQUIPMENTS = new Set(["barbell", "ez_bar", "trap_bar"]);
+
+const MACHINE_EQUIPMENTS = new Set([
+  "leg_press",
+  "hack_squat",
+  "leg_curl",
+  "leg_extension",
+  "pec_deck",
+  "rower",
+  "treadmill",
+  "elliptical",
+  "stair_climber",
+  "stationary_bike",
+  "air_bike",
+  "ski_erg",
+]);
 
 function getEquipmentList(item: ExerciseItem): string[] {
   if (!item.equipment) return [];
   return Array.isArray(item.equipment) ? item.equipment : [item.equipment];
+}
+
+function getEquipmentCategory(item: ExerciseItem): EquipmentCategory {
+  const eqList = getEquipmentList(item);
+  if (eqList.length === 0) {
+    return item.is_bodyweight ? "bodyweight" : "other";
+  }
+  if (eqList.includes("dumbbell")) return "dumbbell";
+  if (eqList.some((eq) => BARBELL_EQUIPMENTS.has(eq))) return "barbell";
+  if (eqList.includes("cable")) return "cable";
+  if (
+    eqList.some((eq) => eq.endsWith("_machine") || MACHINE_EQUIPMENTS.has(eq))
+  ) {
+    return "machines";
+  }
+  return "other";
 }
 
 export default function AddExerciseModal({
@@ -136,41 +156,21 @@ export default function AddExerciseModal({
   onClose,
 }: AddExerciseModalProps) {
   const [query, setQuery] = useState("");
-  const [selectedMuscle, setSelectedMuscle] = useState<string | null>(null);
-  const [selectedEquipment, setSelectedEquipment] = useState<string | null>(null);
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleCategory | null>(
+    null,
+  );
+  const [selectedEquipment, setSelectedEquipment] =
+    useState<EquipmentCategory | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
-
-  const muscles = useMemo(() => {
-    const set = new Set<string>();
-    for (const ex of exercises) {
-      if (ex.body_part) set.add(ex.body_part);
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [exercises]);
-
-  const equipments = useMemo(() => {
-    const set = new Set<string>();
-    for (const ex of exercises) {
-      for (const eq of getEquipmentList(ex)) {
-        set.add(eq);
-      }
-    }
-    return Array.from(set).sort((a, b) =>
-      formatEquipmentLabel(a).localeCompare(formatEquipmentLabel(b), "es"),
-    );
-  }, [exercises]);
 
   const filteredExercises = useMemo(() => {
     const q = query.trim().toLowerCase();
     return exercises.filter((ex) => {
-      if (selectedMuscle && ex.body_part !== selectedMuscle) return false;
-      if (selectedEquipment) {
-        const eqList = getEquipmentList(ex);
-        if (selectedEquipment === BODYWEIGHT_KEY) {
-          if (!ex.is_bodyweight && eqList.length > 0) return false;
-        } else if (!eqList.includes(selectedEquipment)) {
-          return false;
-        }
+      if (selectedMuscle && getMuscleCategory(ex) !== selectedMuscle) {
+        return false;
+      }
+      if (selectedEquipment && getEquipmentCategory(ex) !== selectedEquipment) {
+        return false;
       }
       if (!q) return true;
       const nameEs = ex.name_es?.toLowerCase() ?? "";
@@ -232,32 +232,13 @@ export default function AddExerciseModal({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.chipsRow}
           >
-            <Pressable
-              style={[
-                styles.chip,
-                selectedMuscle === null && styles.chipSelected,
-              ]}
-              onPress={() => setSelectedMuscle(null)}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  selectedMuscle === null && styles.chipTextSelected,
-                ]}
-              >
-                Todos
-              </Text>
-            </Pressable>
-
-            {muscles.map((muscle) => {
-              const active = selectedMuscle === muscle;
+            {MUSCLE_CATEGORIES.map(({ key, label }) => {
+              const active = selectedMuscle === key;
               return (
                 <Pressable
-                  key={muscle}
+                  key={label}
                   style={[styles.chip, active && styles.chipSelected]}
-                  onPress={() =>
-                    setSelectedMuscle(active ? null : muscle)
-                  }
+                  onPress={() => setSelectedMuscle(active ? null : key)}
                 >
                   <Text
                     style={[
@@ -265,7 +246,7 @@ export default function AddExerciseModal({
                       active && styles.chipTextSelected,
                     ]}
                   >
-                    {muscle.replace(/_/g, " ")}
+                    {label}
                   </Text>
                 </Pressable>
               );
@@ -277,53 +258,13 @@ export default function AddExerciseModal({
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.chipsRow}
           >
-            <Pressable
-              style={[
-                styles.chip,
-                selectedEquipment === null && styles.chipSelected,
-              ]}
-              onPress={() => setSelectedEquipment(null)}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  selectedEquipment === null && styles.chipTextSelected,
-                ]}
-              >
-                Todo equipo
-              </Text>
-            </Pressable>
-
-            <Pressable
-              style={[
-                styles.chip,
-                selectedEquipment === BODYWEIGHT_KEY && styles.chipSelected,
-              ]}
-              onPress={() =>
-                setSelectedEquipment(
-                  selectedEquipment === BODYWEIGHT_KEY ? null : BODYWEIGHT_KEY,
-                )
-              }
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  selectedEquipment === BODYWEIGHT_KEY && styles.chipTextSelected,
-                ]}
-              >
-                Peso corporal
-              </Text>
-            </Pressable>
-
-            {equipments.map((equipment) => {
-              const active = selectedEquipment === equipment;
+            {EQUIPMENT_CATEGORIES.map(({ key, label }) => {
+              const active = selectedEquipment === key;
               return (
                 <Pressable
-                  key={equipment}
+                  key={label}
                   style={[styles.chip, active && styles.chipSelected]}
-                  onPress={() =>
-                    setSelectedEquipment(active ? null : equipment)
-                  }
+                  onPress={() => setSelectedEquipment(active ? null : key)}
                 >
                   <Text
                     style={[
@@ -331,7 +272,7 @@ export default function AddExerciseModal({
                       active && styles.chipTextSelected,
                     ]}
                   >
-                    {formatEquipmentLabel(equipment)}
+                    {label}
                   </Text>
                 </Pressable>
               );
